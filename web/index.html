@@ -13,8 +13,6 @@
 <div id="app"></div>
 <div id="hud"><b>南京书人实验学校</b><p>拖动旋转 · 双指/滚轮缩放 · 双指平移</p></div>
 <button id="btn">建筑标签：开</button>
-<button id="bomb" style="position:fixed;right:12px;top:60px;border:0;border-radius:999px;padding:9px 16px;background:#c0392b;color:#fff;box-shadow:0 2px 12px rgba(0,0,0,.2);font-size:14px;cursor:pointer">💣 轰炸模式：关</button>
-<button id="reset" style="position:fixed;right:12px;top:108px;border:0;border-radius:999px;padding:9px 16px;background:#fff;color:#24303a;box-shadow:0 2px 12px rgba(0,0,0,.15);font-size:14px;cursor:pointer;display:none">↩ 恢复学校</button>
 <div id="msg">模型加载中…</div>
 <script type="importmap">{"imports":{"three":"https://gcore.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://gcore.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -50,7 +48,7 @@ async function load(i=0){
  try{
   const gltf=await Promise.race([loader.loadAsync(sources[i],e=>{if(e.total)msg.textContent='模型加载中 '+Math.round(e.loaded/e.total*100)+'%'}) ,
    new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),15000))]);
-  const model=gltf.scene;modelRoot=model;
+  const model=gltf.scene;
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
   scene.add(model);
   const box=new THREE.Box3().setFromObject(model),c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3());
@@ -60,110 +58,9 @@ async function load(i=0){
  }catch(e){load(i+1)}
 }
 load();
-
-// ---- bombing mode ----
-let bombMode=false, modelRoot=null, destroyed=[];
-const bombBtn=document.getElementById('bomb'), resetBtn=document.getElementById('reset');
-bombBtn.onclick=()=>{bombMode=!bombMode;bombBtn.textContent='💣 轰炸模式：'+(bombMode?'开（点哪炸哪）':'关');
- bombBtn.style.background=bombMode?'#7b1610':'#c0392b';renderer.domElement.style.cursor=bombMode?'crosshair':'grab'};
-resetBtn.onclick=()=>{destroyed.forEach(m=>m.visible=true);destroyed=[];resetBtn.style.display='none';
- document.querySelectorAll('.crater').forEach(e=>e.remove())};
-let audioCtx=null;
-function boomSound(){
- try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
- const t=audioCtx.currentTime,dur=0.9,buf=audioCtx.createBuffer(1,audioCtx.sampleRate*dur,audioCtx.sampleRate);
- const d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2.2);
- const src=audioCtx.createBufferSource();src.buffer=buf;
- const f=audioCtx.createBiquadFilter();f.type='lowpass';
- f.frequency.setValueAtTime(900,t);f.frequency.exponentialRampToValueAtTime(60,t+dur);
- const g=audioCtx.createGain();g.gain.setValueAtTime(0.9,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
- src.connect(f).connect(g).connect(audioCtx.destination);src.start();
- const o=audioCtx.createOscillator(),og=audioCtx.createGain();
- o.type='sine';o.frequency.setValueAtTime(120,t);o.frequency.exponentialRampToValueAtTime(35,t+0.7);
- og.gain.setValueAtTime(0.7,t);og.gain.exponentialRampToValueAtTime(0.001,t+0.7);
- o.connect(og).connect(audioCtx.destination);o.start();o.stop(t+0.75);
- }catch(e){}
-}
-const particles=[];
-function explode(point){
- boomSound();
- const R=26;
- // fireball
- const fire=new THREE.Mesh(new THREE.SphereGeometry(4,20,16),
-  new THREE.MeshBasicMaterial({color:0xff7722,transparent:true,opacity:0.95}));
- fire.position.copy(point);scene.add(fire);
- const flash=new THREE.PointLight(0xff8844,9000,180,1.8);flash.position.copy(point).y+=8;scene.add(flash);
- // shockwave ring
- const ring=new THREE.Mesh(new THREE.RingGeometry(2,3.4,48),
-  new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.75,side:THREE.DoubleSide}));
- ring.rotation.x=-Math.PI/2;ring.position.copy(point);ring.position.y=Math.max(point.y,0.6);scene.add(ring);
- // debris + smoke particles
- const geo=new THREE.BoxGeometry(1,1,1);
- for(let i=0;i<90;i++){
-  const smoke=i>55;
-  const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({
-   color:smoke?0x555555:[0xffaa33,0xff5511,0x8a7a66,0xcccccc][i%4],
-   transparent:true,opacity:smoke?0.4:0.95}));
-  const sc=smoke?3+Math.random()*4:0.5+Math.random()*1.6;m.scale.setScalar(sc);
-  m.position.copy(point);
-  const a=Math.random()*Math.PI*2,sp=8+Math.random()*30;
-  particles.push({m,vx:Math.cos(a)*sp,vy:14+Math.random()*30,vz:Math.sin(a)*sp,
-   rx:Math.random()*8,rz:Math.random()*8,life:0,max:smoke?2.6:1.8,smoke});
-  scene.add(m);
- }
- particles.push({m:fire,fire:true,life:0,max:0.55});
- particles.push({m:ring,ring:true,life:0,max:0.7});
- particles.push({m:flash,flash:true,life:0,max:0.5});
- // destroy meshes in radius (skip ground slab: huge flat meshes)
- if(modelRoot){
-  const wp=new THREE.Vector3();
-  modelRoot.traverse(o=>{
-   if(o.isMesh&&o.visible){
-    o.getWorldPosition(wp);
-    const size=new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
-    if(size.x>180&&size.z>180)return;
-    if(wp.distanceTo(point)<R){o.visible=false;destroyed.push(o)}
-   }});
-  if(destroyed.length)resetBtn.style.display='block';
- }
- // scorch crater
- const crater=new THREE.Mesh(new THREE.CircleGeometry(R*0.55,28),
-  new THREE.MeshBasicMaterial({color:0x1c1a18,transparent:true,opacity:0.8}));
- crater.rotation.x=-Math.PI/2;crater.position.set(point.x,0.55,point.z);
- crater.className='crater';scene.add(crater);
- // camera shake
- shake=1.6;
-}
-let shake=0;
-const ray=new THREE.Raycaster();let downAt=null;
-renderer.domElement.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY,Date.now()]});
-renderer.domElement.addEventListener('pointerup',e=>{
- if(!bombMode||!downAt)return;
- const dx=e.clientX-downAt[0],dy=e.clientY-downAt[1];
- if(dx*dx+dy*dy>36||Date.now()-downAt[2]>400)return;
- const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
- ray.setFromCamera(ndc,camera);
- const hits=modelRoot?ray.intersectObject(modelRoot,true):[];
- if(hits.length)explode(hits[0].point);
-});
-const clock=new THREE.Clock();
-
 const v=new THREE.Vector3();
 function tick(){
- requestAnimationFrame(tick);controls.update();
- const dt=Math.min(clock.getDelta(),0.05);
- for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life+=dt;const k=p.life/p.max;
-  if(k>=1){scene.remove(p.m);particles.splice(i,1);continue}
-  if(p.fire){p.m.scale.setScalar(1+k*5);p.m.material.opacity=0.95*(1-k)}
-  else if(p.ring){p.m.scale.setScalar(1+k*16);p.m.material.opacity=0.75*(1-k)}
-  else if(p.flash){p.m.intensity=9000*(1-k)}
-  else{p.vy-=(p.smoke?4:34)*dt;p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;
-   if(p.m.position.y<0.5){p.m.position.y=0.5;p.vy*=-0.35;p.vx*=0.7;p.vz*=0.7}
-   p.m.rotation.x+=p.rx*dt;p.m.rotation.z+=p.rz*dt;
-   if(p.smoke)p.m.scale.multiplyScalar(1+dt*0.7);
-   p.m.material.opacity=(p.smoke?0.4:0.95)*(1-k)}}
- if(shake>0){camera.position.x+=(Math.random()-0.5)*shake;camera.position.y+=(Math.random()-0.5)*shake;shake*=0.86;if(shake<0.03)shake=0}
- renderer.render(scene,camera);
+ requestAnimationFrame(tick);controls.update();renderer.render(scene,camera);
  labels.forEach(([,x,y,z],i)=>{
   v.set(x,z,-y).project(camera);
   const el=labelEls[i];
