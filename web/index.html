@@ -13,6 +13,10 @@
 <div id="app"></div>
 <div id="hud"><b>南京书人实验学校</b><p>拖动旋转 · 双指/滚轮缩放 · 双指平移</p></div>
 <button id="btn">建筑标签：开</button>
+<button id="bomb" style="position:fixed;right:12px;top:60px;border:0;border-radius:999px;padding:9px 16px;background:#c0392b;color:#fff;box-shadow:0 2px 12px rgba(0,0,0,.2);font-size:14px;cursor:pointer">💣 轰炸模式：关</button>
+<button id="reset" style="position:fixed;right:12px;top:108px;border:0;border-radius:999px;padding:9px 16px;background:#fff;color:#24303a;box-shadow:0 2px 12px rgba(0,0,0,.15);font-size:14px;cursor:pointer;display:none">↩ 恢复学校</button>
+<div id="score" style="position:fixed;left:12px;bottom:12px;background:rgba(36,48,58,.85);color:#fff;border-radius:12px;padding:8px 14px;font-size:13px;display:none"></div>
+<div id="flash" style="position:fixed;inset:0;background:radial-gradient(circle,#fff8e0 0%,rgba(255,180,80,.55) 45%,transparent 75%);opacity:0;pointer-events:none"></div>
 <div id="msg">模型加载中…</div>
 <script type="importmap">{"imports":{"three":"https://gcore.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://gcore.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -48,7 +52,7 @@ async function load(i=0){
  try{
   const gltf=await Promise.race([loader.loadAsync(sources[i],e=>{if(e.total)msg.textContent='模型加载中 '+Math.round(e.loaded/e.total*100)+'%'}) ,
    new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),15000))]);
-  const model=gltf.scene;
+  const model=gltf.scene;modelRoot=model;
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
   scene.add(model);
   const box=new THREE.Box3().setFromObject(model),c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3());
@@ -58,9 +62,199 @@ async function load(i=0){
  }catch(e){load(i+1)}
 }
 load();
+
+// ---- bombing mode v2 ----
+let bombMode=false,modelRoot=null,destroyed=[],bombCount=0,shake=0;
+const bombBtn=document.getElementById('bomb'),resetBtn=document.getElementById('reset'),
+      scoreEl=document.getElementById('score'),flashEl=document.getElementById('flash');
+bombBtn.onclick=()=>{bombMode=!bombMode;
+ bombBtn.textContent='💣 轰炸模式：'+(bombMode?'开（点哪炸哪）':'关');
+ bombBtn.style.background=bombMode?'#7b1610':'#c0392b';
+ renderer.domElement.style.cursor=bombMode?'crosshair':'grab';
+ scoreEl.style.display=bombMode?'block':'none';updateScore()};
+resetBtn.onclick=()=>{destroyed.forEach(m=>m.visible=true);destroyed=[];bombCount=0;
+ craters.forEach(c=>scene.remove(c));craters.length=0;
+ resetBtn.style.display='none';updateScore()};
+function updateScore(){scoreEl.textContent='💥 已投弹 '+bombCount+' 枚 · 摧毁部件 '+destroyed.length+' 个'}
+function makeTex(stops){
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const g=c.getContext('2d'),gr=g.createRadialGradient(64,64,2,64,64,64);
+ stops.forEach(([o,col])=>gr.addColorStop(o,col));
+ g.fillStyle=gr;g.fillRect(0,0,128,128);
+ return new THREE.CanvasTexture(c)}
+const fireTex=makeTex([[0,'rgba(255,255,240,1)'],[0.25,'rgba(255,210,90,0.95)'],[0.55,'rgba(255,110,25,0.75)'],[0.85,'rgba(180,40,5,0.25)'],[1,'rgba(120,20,0,0)']]);
+const smokeTex=makeTex([[0,'rgba(90,88,86,0.55)'],[0.55,'rgba(70,68,66,0.32)'],[1,'rgba(60,58,56,0)']]);
+const dustTex=makeTex([[0,'rgba(196,178,150,0.5)'],[0.6,'rgba(180,162,135,0.28)'],[1,'rgba(170,152,125,0)']]);
+let audioCtx=null;
+function ac(){audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();return audioCtx}
+function whistle(dur){try{const a=ac(),t=a.currentTime,o=a.createOscillator(),g=a.createGain();
+ o.type='sine';o.frequency.setValueAtTime(2400,t);o.frequency.exponentialRampToValueAtTime(500,t+dur);
+ g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.06,t+dur*0.7);
+ g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+ o.connect(g).connect(a.destination);o.start();o.stop(t+dur)}catch(e){}}
+function boomSound(big=1){try{const a=ac(),t=a.currentTime,dur=1.4*big;
+ const buf=a.createBuffer(1,a.sampleRate*dur,a.sampleRate),d=buf.getChannelData(0);
+ let last=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;last=(last+0.04*w)/1.04;
+  d[i]=last*3.2*Math.pow(1-i/d.length,1.6)}
+ const src=a.createBufferSource();src.buffer=buf;
+ const f=a.createBiquadFilter();f.type='lowpass';
+ f.frequency.setValueAtTime(1400,t);f.frequency.exponentialRampToValueAtTime(45,t+dur);
+ const g=a.createGain();g.gain.setValueAtTime(1,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+ src.connect(f).connect(g).connect(a.destination);src.start();
+ const o=a.createOscillator(),og=a.createGain();o.type='sine';
+ o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(30,t+0.9);
+ og.gain.setValueAtTime(0.9,t);og.gain.exponentialRampToValueAtTime(0.001,t+0.9);
+ o.connect(og).connect(a.destination);o.start();o.stop(t+0.95)}catch(e){}}
+const fx=[],craters=[];
+function sprite(tex,color,scale,opacity,additive){
+ const m=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,color,transparent:true,opacity,
+  depthWrite:false,blending:additive?THREE.AdditiveBlending:THREE.NormalBlending}));
+ m.scale.setScalar(scale);return m}
+function explode(point,R=30,big=1){
+ boomSound(big);bombCount++;updateScore();
+ flashEl.style.opacity=0.85*big;
+ const core=sprite(fireTex,0xffffff,10*big,1,true);core.position.copy(point).y+=3;scene.add(core);
+ fx.push({m:core,kind:'fire',life:0,max:0.7,grow:70*big});
+ for(let i=0;i<26;i++){
+  const f=sprite(fireTex,[0xffcc66,0xff8833,0xff5511][i%3],6+Math.random()*10*big,0.9,true);
+  f.position.copy(point).add(new THREE.Vector3((Math.random()-0.5)*8,Math.random()*7,(Math.random()-0.5)*8));
+  scene.add(f);
+  const a=Math.random()*Math.PI*2,sp=4+Math.random()*16*big;
+  fx.push({m:f,kind:'puff',life:-Math.random()*0.12,max:0.55+Math.random()*0.5,
+   vx:Math.cos(a)*sp,vy:9+Math.random()*17*big,vz:Math.sin(a)*sp,grow:26*big})}
+ for(let i=0;i<34;i++){
+  const sm=sprite(smokeTex,0xffffff,9+Math.random()*13*big,0.75,false);
+  sm.position.copy(point).add(new THREE.Vector3((Math.random()-0.5)*10,2+Math.random()*9,(Math.random()-0.5)*10));
+  scene.add(sm);
+  const a=Math.random()*Math.PI*2,sp=2+Math.random()*8;
+  fx.push({m:sm,kind:'puff',life:-0.15-Math.random()*0.5,max:2.6+Math.random()*2.2,
+   vx:Math.cos(a)*sp,vy:6+Math.random()*11*big,vz:Math.sin(a)*sp,grow:15*big,smoke:true})}
+ for(let i=0;i<22;i++){
+  const a=i/22*Math.PI*2,du=sprite(dustTex,0xffffff,10+Math.random()*8,0.8,false);
+  du.position.set(point.x+Math.cos(a)*5,1.6,point.z+Math.sin(a)*5);scene.add(du);
+  fx.push({m:du,kind:'puff',life:0,max:1.5+Math.random(),vx:Math.cos(a)*30*big,vy:1.5,vz:Math.sin(a)*30*big,grow:24})}
+ const ring=new THREE.Mesh(new THREE.RingGeometry(2.6,4,64),
+  new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.8,side:THREE.DoubleSide,depthWrite:false}));
+ ring.rotation.x=-Math.PI/2;ring.position.set(point.x,0.8,point.z);scene.add(ring);
+ fx.push({m:ring,kind:'ring',life:0,max:0.85,grow:30*big});
+ const light=new THREE.PointLight(0xff9040,14000*big,260,1.9);
+ light.position.copy(point).y+=12;scene.add(light);
+ fx.push({m:light,kind:'light',life:0,max:0.65});
+ // debris chunks
+ const geo=new THREE.BoxGeometry(1,1,1);
+ for(let i=0;i<110;i++){
+  const cols=[0x8a7a66,0xb8a88e,0x6e6252,0xd8cfbc,0x4a4238,0xff7733];
+  const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:cols[i%6]}));
+  const sc=0.35+Math.random()*1.7;m.scale.set(sc,sc*(0.4+Math.random()),sc);
+  m.position.copy(point).add(new THREE.Vector3((Math.random()-0.5)*6,Math.random()*4,(Math.random()-0.5)*6));
+  m.castShadow=true;scene.add(m);
+  const a=Math.random()*Math.PI*2,sp=7+Math.random()*34*big;
+  fx.push({m,kind:'debris',life:0,max:2.4+Math.random()*1.4,
+   vx:Math.cos(a)*sp,vy:16+Math.random()*36*big,vz:Math.sin(a)*sp,
+   rx:(Math.random()-0.5)*14,rz:(Math.random()-0.5)*14})}
+ // destroy building parts in radius, staggered by distance
+ if(modelRoot){
+  const wp=new THREE.Vector3(),hits=[];
+  modelRoot.traverse(o=>{if(o.isMesh&&o.visible){
+   o.getWorldPosition(wp);
+   const size=new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+   if(size.x>180&&size.z>180)return;
+   const dist=wp.distanceTo(point);
+   if(dist<R)hits.push([dist,o])}});
+  hits.sort((a,b)=>a[0]-b[0]);
+  hits.forEach(([dist,o],i)=>{
+   setTimeout(()=>{if(o.visible){o.visible=false;destroyed.push(o);
+    resetBtn.style.display='block';updateScore()}},dist/R*260)});
+ }
+ const crater=new THREE.Mesh(new THREE.CircleGeometry(R*0.6,32),
+  new THREE.MeshBasicMaterial({color:0x17140f,transparent:true,opacity:0.85,depthWrite:false}));
+ crater.rotation.x=-Math.PI/2;crater.position.set(point.x,0.58,point.z);
+ scene.add(crater);craters.push(crater);
+ const rim=new THREE.Mesh(new THREE.RingGeometry(R*0.6,R*0.78,32),
+  new THREE.MeshBasicMaterial({color:0x5c4f3a,transparent:true,opacity:0.55,depthWrite:false}));
+ rim.rotation.x=-Math.PI/2;rim.position.set(point.x,0.57,point.z);
+ scene.add(rim);craters.push(rim);
+ shake=Math.min(3.2,1.9*big);
+ // secondary pops
+ for(let i=0;i<3;i++)setTimeout(()=>{
+  const p=point.clone().add(new THREE.Vector3((Math.random()-0.5)*R,1,(Math.random()-0.5)*R));
+  const f=sprite(fireTex,0xffaa44,16,0.9,true);f.position.copy(p).y+=4;scene.add(f);
+  fx.push({m:f,kind:'fire',life:0,max:0.5,grow:38});boomSound(0.45)},260+i*240+Math.random()*160);
+}
+const missiles=[];
+function dropBomb(target){
+ whistle(0.85);
+ const body=new THREE.Group();
+ const shell=new THREE.Mesh(new THREE.CylinderGeometry(0.85,0.85,5.2,14),
+  new THREE.MeshLambertMaterial({color:0x3d4a35}));
+ const nose=new THREE.Mesh(new THREE.ConeGeometry(0.85,2.2,14),
+  new THREE.MeshLambertMaterial({color:0x2c3626}));
+ nose.rotation.x=Math.PI;nose.position.y=-3.6;
+ const band=new THREE.Mesh(new THREE.CylinderGeometry(0.9,0.9,0.9,14),
+  new THREE.MeshBasicMaterial({color:0xd8b62a}));band.position.y=1.4;
+ body.add(shell,nose,band);
+ for(let i=0;i<4;i++){const fin=new THREE.Mesh(new THREE.BoxGeometry(0.14,1.9,1.7),
+  new THREE.MeshLambertMaterial({color:0x2c3626}));
+  fin.position.y=2.9;fin.rotation.y=i*Math.PI/2;
+  fin.position.x=Math.sin(i*Math.PI/2)*0.8;fin.position.z=Math.cos(i*Math.PI/2)*0.8;body.add(fin)}
+ const start=target.clone().add(new THREE.Vector3(-70,190,-46));
+ body.position.copy(start);scene.add(body);
+ missiles.push({m:body,start,target:target.clone(),t:0,dur:0.85,trail:0});
+}
+const ray=new THREE.Raycaster();let downAt=null;
+renderer.domElement.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY,Date.now()]});
+renderer.domElement.addEventListener('pointerup',e=>{
+ if(!bombMode||!downAt)return;
+ const dx=e.clientX-downAt[0],dy=e.clientY-downAt[1];
+ if(dx*dx+dy*dy>36||Date.now()-downAt[2]>400)return;
+ const ndc=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
+ ray.setFromCamera(ndc,camera);
+ const hits=modelRoot?ray.intersectObject(modelRoot,true):[];
+ if(hits.length)dropBomb(hits[0].point);
+});
+const clock=new THREE.Clock();
+function stepFx(dt){
+ for(let i=missiles.length-1;i>=0;i--){const ms=missiles[i];ms.t+=dt;
+  const k=Math.min(1,ms.t/ms.dur),e=k*k;
+  ms.m.position.lerpVectors(ms.start,ms.target,e);
+  ms.m.lookAt(ms.target);ms.m.rotateX(Math.PI/2);
+  ms.trail-=dt;
+  if(ms.trail<=0){ms.trail=0.03;
+   const sm=sprite(smokeTex,0xdddddd,3.2,0.55,false);
+   sm.position.copy(ms.m.position);scene.add(sm);
+   fx.push({m:sm,kind:'puff',life:0,max:1.1,vx:0,vy:1.2,vz:0,grow:7,smoke:true})}
+  if(k>=1){scene.remove(ms.m);missiles.splice(i,1);explode(ms.target)}}
+ for(let i=fx.length-1;i>=0;i--){const p=fx[i];p.life+=dt;
+  if(p.life<0){p.m.visible=false;continue}p.m.visible=true;
+  const k=p.life/p.max;
+  if(k>=1){scene.remove(p.m);fx.splice(i,1);continue}
+  if(p.kind==='fire'){p.m.scale.setScalar(p.m.scale.x+p.grow*dt);
+   p.m.material.opacity=0.95*(1-k*k)}
+  else if(p.kind==='ring'){p.m.scale.setScalar(1+k*p.grow);
+   p.m.material.opacity=0.8*(1-k)}
+  else if(p.kind==='light'){p.m.intensity=14000*(1-k)*(1-k)}
+  else if(p.kind==='puff'){
+   p.vy-=(p.smoke?1.6:5)*dt;
+   p.vx*=1-1.4*dt;p.vz*=1-1.4*dt;
+   p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;
+   if(p.m.position.y<1)p.m.position.y=1;
+   p.m.scale.setScalar(p.m.scale.x+p.grow*dt);
+   p.m.material.opacity=(p.smoke?0.7:0.9)*Math.min(1,p.life*7)*(1-k)}
+  else if(p.kind==='debris'){
+   p.vy-=42*dt;
+   p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt;
+   if(p.m.position.y<0.45){p.m.position.y=0.45;p.vy*=-0.38;p.vx*=0.68;p.vz*=0.68;p.rx*=0.6;p.rz*=0.6}
+   p.m.rotation.x+=p.rx*dt;p.m.rotation.z+=p.rz*dt;
+   if(k>0.8)p.m.scale.multiplyScalar(1-(k-0.8)*3*dt)}}
+ if(flashEl.style.opacity>0)flashEl.style.opacity=Math.max(0,flashEl.style.opacity-dt*3.2);
+ if(shake>0){camera.position.x+=(Math.random()-0.5)*shake;
+  camera.position.y+=(Math.random()-0.5)*shake;
+  shake*=Math.pow(0.02,dt);if(shake<0.03)shake=0}
+}
+
 const v=new THREE.Vector3();
 function tick(){
- requestAnimationFrame(tick);controls.update();renderer.render(scene,camera);
+ requestAnimationFrame(tick);controls.update();stepFx(Math.min(clock.getDelta(),0.05));renderer.render(scene,camera);
  labels.forEach(([,x,y,z],i)=>{
   v.set(x,z,-y).project(camera);
   const el=labelEls[i];
