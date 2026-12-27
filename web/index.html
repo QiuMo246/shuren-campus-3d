@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>南京书人实验学校 3D 校园</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#dfe8ee;font-family:system-ui,sans-serif}
+#app{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;left:12px;top:12px;background:rgba(255,255,255,.88);border-radius:12px;padding:10px 14px;color:#24303a;box-shadow:0 2px 12px rgba(0,0,0,.15)}
+#hud b{font-size:16px}#hud p{margin:4px 0 0;font-size:12px;color:#5a6a76}
+#btn{position:fixed;right:12px;top:12px;border:0;border-radius:999px;padding:9px 16px;background:#fff;color:#24303a;box-shadow:0 2px 12px rgba(0,0,0,.15);font-size:14px;cursor:pointer}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#41525f;font-size:15px;pointer-events:none}
+.label{position:absolute;transform:translate(-50%,-100%);background:rgba(36,48,58,.82);color:#fff;font-size:12px;padding:3px 9px;border-radius:999px;white-space:nowrap;pointer-events:none}
+</style></head><body>
+<div id="app"></div>
+<div id="hud"><b>南京书人实验学校</b><p>拖动旋转 · 双指/滚轮缩放 · 双指平移</p></div>
+<button id="btn">建筑标签：开</button>
+<div id="msg">模型加载中…</div>
+<script type="importmap">{"imports":{"three":"https://gcore.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://gcore.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const app=document.getElementById('app'),msg=document.getElementById('msg');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xdfe8ee);
+scene.fog=new THREE.Fog(0xdfe8ee,700,1600);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.5,4000);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x9db38a,0.95));
+const sun=new THREE.DirectionalLight(0xfff2dd,2.0);sun.position.set(220,320,140);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-260,right:260,top:260,bottom:-260,far:900});
+scene.add(sun);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.maxPolarAngle=Math.PI*0.495;controls.minDistance=40;controls.maxDistance=900;
+const labels=[['科技楼',15,-5,32],['教学楼B',105,15,26],['宿舍楼/餐厅',75,85,26],['台商子女学校',-25,80,26],['文体楼',-75,-75,22],['田径场',-95,-10,10],['南门',48,-88,14]];
+const labelEls=labels.map(([t])=>{const d=document.createElement('div');d.className='label';d.textContent=t;app.appendChild(d);return d});
+let labelsOn=true;
+document.getElementById('btn').onclick=e=>{labelsOn=!labelsOn;e.target.textContent='建筑标签：'+(labelsOn?'开':'关')};
+const sources=['./campus.glb',
+ 'https://gcore.jsdelivr.net/gh/QiuMo246/shuren-campus-3d@main/shuren-campus/build/campus_refined.glb',
+ 'https://fastly.jsdelivr.net/gh/QiuMo246/shuren-campus-3d@main/shuren-campus/build/campus_refined.glb',
+ 'https://raw.githubusercontent.com/QiuMo246/shuren-campus-3d/main/shuren-campus/build/campus_refined.glb'];
+const loader=new GLTFLoader();
+async function load(i=0){
+ if(i>=sources.length){msg.textContent='模型加载失败，点这里重试';msg.style.pointerEvents='auto';msg.onclick=()=>{msg.onclick=null;load(0)};return}
+ try{
+  const gltf=await Promise.race([loader.loadAsync(sources[i],e=>{if(e.total)msg.textContent='模型加载中 '+Math.round(e.loaded/e.total*100)+'%'}) ,
+   new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),15000))]);
+  const model=gltf.scene;
+  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+  scene.add(model);
+  const box=new THREE.Box3().setFromObject(model),c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3());
+  controls.target.copy(c);
+  camera.position.set(c.x+s.x*0.85,c.y+s.y*1.15,c.z+s.z*1.25);
+  msg.remove();
+ }catch(e){load(i+1)}
+}
+load();
+const v=new THREE.Vector3();
+function tick(){
+ requestAnimationFrame(tick);controls.update();renderer.render(scene,camera);
+ labels.forEach(([,x,y,z],i)=>{
+  v.set(x,z,-y).project(camera);
+  const el=labelEls[i];
+  if(!labelsOn||v.z>1){el.style.display='none';return}
+  el.style.display='block';
+  el.style.left=(v.x*0.5+0.5)*innerWidth+'px';
+  el.style.top=(-v.y*0.5+0.5)*innerHeight+'px';
+ });
+}
+tick();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
