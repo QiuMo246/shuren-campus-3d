@@ -1,0 +1,20 @@
+{
+  "school": "南京书人实验学校",
+  "address": "南京市浦口区浦乌中路199号（桥林校区）",
+  "centre_latlon": [
+    31.953228,
+    118.5512026
+  ],
+  "osm_way": 707194218,
+  "zoom": 18,
+  "image_px": [
+    1280,
+    1280
+  ],
+  "centre_px": [
+    601.9231106862426,
+    533.8504789732397
+  ],
+  "meters_per_px": 0.5066821901437889,
+  "note": "+X east = image right, +Y north = image up; metre offset from centre = ((px-cx)*mpp, (cy-py)*mpp)"
+}
