@@ -25,6 +25,10 @@ def south_gate(s, tech):
             "refs/generated/school_sign.png")
     s.box("sign_planter", *local(gx, gy, rot, 25, -1.45), 28, 1.7, 0, .42, rot, M["stone"])
     s.box("sign_hedge", *local(gx, gy, rot, 25, -1.45), 27.4, 1.25, .42, .48, rot, M["hedge"])
+    # Marked short-stay bays in front of the sign wall, visible in gate photographs.
+    for x in range(14, 39, 4):
+        s.box("gate_parking_stripe", *local(gx, gy, rot, x, -6.2), .12, 8.8,
+              .14, .025, rot, M["white"])
     # Tall stone tower: panel joints and the glazed vertical strip seen in photos.
     px, py = local(gx, gy, rot, 9, 0)
     s.box("gate_stone_tower", px, py, 5.5, 5.5, 0, 25.5, rot, M["wall_light"])

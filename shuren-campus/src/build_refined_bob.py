@@ -21,8 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from bobkit import M, Scene, local
-from templates.building_templates import complex_building, north_small, sports_hall, wing
+from templates.building_templates import complex_building, dining_entry, north_small, sports_hall, wing
 from buildings.tech import tech_building, fountain_axis
+from buildings.garden import pond_and_pavilion
 from buildings.south_gate import south_gate
 from buildings.sports import track_and_field, racket_courts, stands_and_rostrum
 
@@ -71,7 +72,8 @@ def buildings():
     wing(s, "nw_annex", ax, ay, b["size_wh"][0] * .92, 14, b["height"] * .8,
          b["rotation_deg"], solar=False, fins=False)
     complex_building(s, B["NORTH_U"], double=True, connector="e")
-    complex_building(s, B["EAST_U"], double=True, connector="w")
+    dining_entry(s, B["NORTH_U"])
+    complex_building(s, B["EAST_U"], double=True, connector="w", arcade=True)
     north_small(s, B["NORTH_SMALL"])
     sports_hall(s, B["SW_BUILDING"])
     tech_building(s, B["CENTRE_COURT"])
@@ -85,24 +87,6 @@ def buildings():
     px, py = local(*b["xy"], b["rotation_deg"], 0, -5.83)
     s.box("qiumo_classroom_window", px, py, 2.85, .07, 8.02, 1.66, b["rotation_deg"],
           'mat(color="#d7b56b", emissive="#ffc96a", emission=0.28, roughness=.3)')
-
-
-def pond_and_pavilion():
-    cx, cy, rot = -6, 14, 30
-    s.emit('pond = cyl(8.0, .30, z0=.03, at=[(-6,14,0)]) | scale(1.45,.78,1) '
-           '| rot(0,0,30) | mat("water", color="#6e9a91", roughness=.16, shader="ripple", scale=2, bump=2)')
-    # Small stone-edged pavilion; intentionally much smaller than the hand-map icon.
-    s.emit(f'{s.name("pavilion_base")} = polygon(6, 4.2, .45, z0=.12) | rot(0,0,30) '
-           f'| move(-2,18,0) | {M["concrete"]}')
-    for i in range(6):
-        a = math.radians(30 + i * 60)
-        s.cyl("pavilion_post", -2 + 3.1 * math.cos(a), 18 + 3.1 * math.sin(a),
-              .13, 3.1, .55, M["fin"])
-    s.emit(f'{s.name("pavilion_roof")} = cone(5.0,.45,2.1,z0=3.55) | rot(0,0,30) '
-           f'| move(-2,18,0) | mat(color="#7d4534", roughness=.82)')
-    s.emit(f'{s.name("pavilion_roof_tier")} = cone(2.8,.15,1.4,z0=5.25) | rot(0,0,30) '
-           f'| move(-2,18,0) | mat(color="#7d4534", roughness=.82)')
-    s.box("pond_path", -2, 9.5, 3.0, 12, .03, .12, 30, M["concrete"])
 
 
 def parking_and_north_gate():
@@ -156,8 +140,18 @@ def perimeter_and_landscape(gate_xy):
     for x in range(-165, 180, 18):
         px, py = local(*tech["xy"], 30, x, -115)
         tree_points.append((px, py, 0))
-    # Keep every trunk inside the modeled ground slab.
-    tree_points = [p for p in tree_points if -205 <= p[0] <= 205 and -185 <= p[1] <= 165]
+    # Keep every trunk inside the ground slab and out of courts/fitness pads.
+    brot = B["TRACK"]["rotation_deg"]
+    bx, by = local(-68, 54, brot, 42, 0)
+    a = math.radians(-brot)
+    filtered = []
+    for p in tree_points:
+        dx, dy = p[0] - bx, p[1] - by
+        lx, ly = dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
+        on_sports_slab = abs(lx) < 19 and -24 < ly < 15
+        if -205 <= p[0] <= 205 and -185 <= p[1] <= 165 and not on_sports_slab:
+            filtered.append(p)
+    tree_points = filtered
     rng = random.Random(246)
     crowns1, crowns2, trunks = [], [], []
     for x, y, _ in tree_points:
@@ -189,7 +183,7 @@ def main():
     track_and_field(s, B["TRACK"])
     racket_courts(s, B["TENNIS"])
     stands_and_rostrum(s, B["TRACK"])
-    pond_and_pavilion()
+    pond_and_pavilion(s)
     parking_and_north_gate()
     perimeter_and_landscape(None)
     s.emit('light("sun", dir=(-.45,.35,-1), power=3)')

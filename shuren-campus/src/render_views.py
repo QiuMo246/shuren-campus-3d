@@ -22,7 +22,12 @@ def cam_local(b, camera, look, fov):
 
 views = {
     "gate": cam_local(tech, (-32, -150, 21), (5, -62, 9), 50),
-    "tech": cam_local(tech, (-16, -82, 15), (0, -4, 11), 48),
+    "tech": cam_local(tech, (-20, -105, 22), (0, -4, 12), 48),
+    "garden": "camera((-34,-12,14),(-4,15,2.4),fov=46)",
+    "teaching": cam_local(B["EAST_U"], (-65, -92, 34), (0, -5, 9), 48),
+    "teaching_court": cam_local(B["EAST_U"], (25, 14, 12), (-20, 14, 8), 58),
+    "dining": "camera((44,-18,10),(45,16,5),fov=45)",
+    "sports_hall": cam_local(B["SW_BUILDING"], (-32, -64, 18), (0, -15, 7), 50),
     "track": cam_local(track, (-8, -128, 66), (0, 2, 2), 45),
     "north": "camera((-245,260,190),(0,-10,0),fov=42)",
     "top": "camera((0,-10,420),(0,-10,0),fov=42)",

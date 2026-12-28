@@ -78,6 +78,18 @@ def simple_labels():
         d.rectangle((4, 4, 763, 155), outline="#8a867c", width=5)
         centered(d, (20, 10, 748, 150), text, fit(d, text, 690, 100), "#40484b")
         im.save(OUT / f"{name}.png")
+    for name, text, size, color in (
+            ("dining_sign", "学生餐厅", (1400, 240), "#612824"),
+            ("sports_center_sign", "文体中心", (1200, 240), "#3f2f1f")):
+        im = Image.new("RGB", size, "#ece8dc")
+        d = ImageDraw.Draw(im)
+        centered(d, (20, 12, size[0] - 20, size[1] - 12), text,
+                 fit(d, text, size[0] - 100, 170, serif=True), color)
+        im.save(OUT / f"{name}.png")
+    im = Image.new("RGB", (256, 256), "#ece8dc")
+    d = ImageDraw.Draw(im)
+    centered(d, (15, 15, 241, 241), "2", font(190, serif=True), "#77746c")
+    im.save(OUT / "dorm_2.png")
     im = Image.new("RGB", (2048, 160), "#17191a")
     d = ImageDraw.Draw(im)
     text = "南京书人实验学校初中部体育节"

@@ -9,6 +9,8 @@ from bobkit import M, local
 SEAT_RED = 'mat(color="#92534f", roughness=0.92)'
 SEAT_BLUE = 'mat(color="#526d7c", roughness=0.92)'
 SAND = 'mat(color="#d8c28b", roughness=1)'
+FITNESS_PURPLE = 'mat(color="#49365f", roughness=.65)'
+FITNESS_ORANGE = 'mat(color="#d89235", roughness=.55)'
 
 
 def capsule(length, width, z, n=24):
@@ -139,6 +141,22 @@ def racket_courts(s, b):
         s.box("basket_backboard", px, py, .12, 1.8, 3.0, 1.05, rot, M["white"])
         px, py = local(bx, by, rot, side * 11.95, 0)
         s.emit(f"{s.name('basket_rim')} = torus(.23, .028) | move({px:.2f}, {py:.2f}, 3.42) | {M['court_red']}")
+    # Outdoor fitness strip documented beside the basketball courts.
+    s.box("fitness_green_pad", *local(bx, by, rot, 0, -18), 30, 6, .02, .32, rot, M["court_green"])
+    for i, x in enumerate((-12, -6, 0, 6, 12)):
+        bar_z = 2.65 if i % 2 else 2.35
+        for y in (-18.75, -17.25):
+            px, py = local(bx, by, rot, x, y)
+            s.cyl("fitness_purple_post", px, py, .075, bar_z - .3, .32, FITNESS_PURPLE)
+        s.beam("fitness_orange_bar", (*local(bx, by, rot, x, -18.9), bar_z),
+               (*local(bx, by, rot, x, -17.1), bar_z), .045, FITNESS_ORANGE)
+    for x in (-9, 9):
+        for dx in (-.65, .65):
+            for y in (-20.1, -16.2):
+                px, py = local(bx, by, rot, x + dx, y)
+                s.cyl("parallel_bar_post", px, py, .055, 1.0, .32, FITNESS_PURPLE)
+            s.beam("parallel_orange_bar", (*local(bx, by, rot, x + dx, -20.2), 1.35),
+                   (*local(bx, by, rot, x + dx, -16.1), 1.35), .045, FITNESS_ORANGE)
     # Ball-stop fencing around the narrow two-court tennis slab.
     for side in (-1, 1):
         for i in range(15):
