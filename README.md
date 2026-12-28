@@ -14,10 +14,11 @@
   - `build/campus_refined.pipe` 当前精修场景源文件
   - `build/campus_refined.glb` 当前模型（可直接导入 Blender/Three.js）
   - `build/campus_massing.glb` 白模
-  - `build/*.png` 各视角渲染（refined_render 全景 / gate_view 校门 / tech_view 科技楼 / garden_view 园林 / track_view 田径场 / top_view 俯视；另含 teaching、teaching_court、dining、sports_hall 近景）；`final_review_sheet.jpg` 为 11 视角验收表
+  - `build/*.png` 各视角渲染（refined_render 全景 / gate_detail_view 南门 / tech_front_view 科技楼 / tech_bridge_view 连桥 / garden_view 园林 / track_view 田径场 / top_view 俯视；另含 teaching、teaching_identity、taiwan_school、taiwan_sign、dining、sports_hall 近景）；`final_review_sheet.jpg` 为 12 视角验收表
   - `refs/` 参考图：user_satellite.jpg（用户卫星图）、hand_map.jpg（手绘地图）、gate_photo.jpg（校门）、
     satellite_z18.png / osm_z18.png（底图）、photos/（用户收集的 11 张实拍+航拍，含活动照片，人物请忽略）、
-    online/（网上检索实景及 SOURCES.md 来源清单）、deep_search/（深度检索资料、用户核验记录与预览表）
+    online/（网上检索实景及 SOURCES.md 来源清单）、deep_search/（深度检索资料、用户核验记录与预览表）、
+    field_photos/（用户本人拍摄的 8 张现场照片缩存件、采用范围与用途说明）
   - `refs/field_notes.md` 用户口述确认的校园事实（最重要，先读）
 - `blender-campus-3d-skill/` 建模工作流 skill（源自 github.com/mmc-cube/blender-campus-3d，MIT）
   - SKILL.md 五阶段流程 + 本地无 Blender 适配说明
@@ -50,17 +51,25 @@
 - 新增教学楼外立面、教学内院、餐厅和文体中心检查机位；最终重建时同时复核南门、科技楼、园林、运动区、北侧和俯视。
 - 最终 GLB 为 7,954,520 字节，含 1,420 个网格、1,423 个节点、63 个材质和 10 张内嵌贴图；已检查所有贴图资源存在且内嵌。
 
+## 2026-12-28 用户现场照片四轮精修
+- 归档用户本人拍摄的 8 张高分辨率照片；只采用建筑、场地和固定街道设施，不固化临时横幅、施工塔吊、车辆、行人或活动布置。
+- 科技楼按近景重建为五层 A/B 双翼，补宽玻璃开间、细分窗梃、角部窄窗与红格栅；开放连桥使用格栅桥面、横梁和金属栏杆，大屋顶改为真正透光的双层格栅。
+- 南门高石塔以穿孔石材贴图替代错误竖玻璃条，校名墙旁补黑色电子屏；街道侧增加黄黑拒马、金属隔离柱和中央白色护栏。
+- 教学楼分设 A/B/C 与横向“教学楼”字标，台商子女学校补竖向校名、屋顶暗色格栅和红色水平百叶；修正楼层线脚遮挡标牌的问题。
+- 足球门补斜背网、底网和侧网，跑道附近树干增加白色涂刷层。楼栋平面仍以用户确认的卫星图锁定坐标为准。
+- 完成全景、俯视、北侧、南门、科技楼、连桥、教学楼、标识、台商子女学校、运动区与餐厅等 12 视角检查。最终 GLB 为 8,594,452 字节，含 1,832 个网格、1,835 个节点、68 个材质和 15 张内嵌贴图；`web/campus.glb` 已同步为同一文件。
+- 现场照片未充分确认的其余楼栋准确层高仍保留为估算。
+
 ### 一键复现
 ```bash
 cd shuren-campus
 python3 src/generate_layout.py
 python3 src/make_textures.py
 python3 src/build_refined_bob.py
-../bob eval -q --scene --fast --size 1600x1200 \
-  --render build/refined_render.png --out build/campus_refined.glb \
-  build/campus_refined.pipe
-# 其他视角：overview / gate / tech / garden / track / north / top
-# 本轮新增：teaching / teaching_court / dining / sports_hall
+../bob convert build/campus_refined.pipe build/campus_refined.glb
+cp build/campus_refined.glb ../web/campus.glb
+# 其他视角：overview / gate / gate_detail / tech / tech_front / tech_bridge / garden / track / north / top
+# 近景复核：teaching / teaching_identity / taiwan_school / taiwan_sign / dining / sports_hall
 python3 src/render_views.py tech | ../bob eval -q --scene --fast \
   --size 1440x1080 --render build/tech_view.png -
 ```
@@ -76,7 +85,7 @@ python3 src/render_views.py tech | ../bob eval -q --scene --fast \
 - 网球场/篮球场在田径场东侧（航拍图是从北边拍的，左右别看反）
 
 ## 未确认/占位
-- 各楼高度/层数是估的；教室在教学楼B的具体翼是占位（中楼3楼）
+- 科技楼五层两翼已由现场照片确认；其余各楼高度/层数仍含估算，教室在教学楼B的具体翼是占位（中楼3楼）
 - 北门功能未确认；东边空地（高中部新校区）未建
 
 ## 用户要求

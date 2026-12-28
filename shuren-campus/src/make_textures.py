@@ -102,7 +102,40 @@ def simple_labels():
     im.save(OUT / "building_b.png")
 
 
+def field_photo_labels():
+    """Signage and stone relief read directly from the user's field photographs."""
+    for letter in ("A", "B", "C"):
+        im = Image.new("RGB", (384, 384), "#e2dccb")
+        d = ImageDraw.Draw(im)
+        centered(d, (20, 20, 364, 364), letter, font(245, serif=True), "#6d6052")
+        im.save(OUT / f"teaching_{letter.lower()}_plain.png")
+    im = Image.new("RGB", (1000, 260), "#e2dccb")
+    d = ImageDraw.Draw(im)
+    centered(d, (20, 15, 980, 245), "教学楼", font(160, serif=True), "#6d4f3e")
+    im.save(OUT / "teaching_wordmark.png")
+    im = Image.new("RGB", (260, 1400), "#dfdacb")
+    d = ImageDraw.Draw(im)
+    text = "台商子女学校"
+    for i, char in enumerate(text):
+        centered(d, (10, 15 + i * 230, 250, 215 + i * 230), char,
+                 font(142, serif=True), "#2f251c")
+    im.save(OUT / "taiwan_school_vertical.png")
+    # The gate tower is clad in finely perforated stone, not a vertical glass strip.
+    im = Image.new("RGB", (640, 1600), "#bdbab1")
+    d = ImageDraw.Draw(im)
+    for y in range(0, 1601, 200):
+        d.line((0, y, 640, y), fill="#8f908b", width=4)
+    for x in (0, 213, 426, 639):
+        d.line((x, 0, x, 1600), fill="#969790", width=4)
+    for y in range(10, 1600, 12):
+        for x in range(10 + ((y // 12) % 2) * 6, 640, 12):
+            d.line((x, y, x + 5, y), fill="#a5a59e", width=2)
+            d.line((x, y + 2, x + 5, y + 2), fill="#d2cfc5", width=1)
+    im.save(OUT / "gate_tower_relief.png")
+
+
 if __name__ == "__main__":
     school_sign()
     simple_labels()
+    field_photo_labels()
     print("generated signage textures in", OUT)

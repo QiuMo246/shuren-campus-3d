@@ -14,6 +14,7 @@ FLOWER = 'mat(color="#d7b64e", roughness=0.9)'
 def _photo_facade(s, cx, cy, rot, h):
     """Overlay the broad glazed bays and terracotta screens seen in close photos."""
     recess, glass, fins, end_glass = [], [], [], []
+    front_recess, front_glass, front_mullion, front_fins = [], [], [], []
     floors = max(2, round(h / 3.6))
     fh = h / floors
     for face in (-1, 1):
@@ -25,12 +26,23 @@ def _photo_facade(s, cx, cy, rot, h):
         for y in (-19, -11, -3, 5, 13, 21):
             fins.append((face * 7.40, y, 3.35))
     for f in range(floors):
+        z = .85 + f * fh
+        front_recess.append((0, -24.22, z))
+        front_glass.append((0, -24.33, z + .12))
+        for x in (-2.35, 0, 2.35):
+            front_mullion.append((x, -24.42, z + .12))
         for x in (-5.15, 5.15):
-            end_glass.append((x, -24.17, .85 + f * fh))
+            end_glass.append((x, -24.17, z))
+    for x in (-3.95, 3.95):
+        front_fins.append((x, -24.40, 3.35))
     s.boxes("tech_photo_recess", .16, 6.35, 2.48, recess, rot, M["dark"], cx, cy)
     s.boxes("tech_photo_glazing", .12, 5.95, 2.16, glass, rot, M["glass"], cx, cy)
     s.boxes("tech_photo_fin", .34, .40, h - 3.35, fins, rot, M["fin"], cx, cy)
     s.boxes("tech_corner_window", 1.08, .14, 1.95, end_glass, rot, M["glass"], cx, cy)
+    s.boxes("tech_front_recess", 7.65, .16, 2.48, front_recess, rot, M["dark"], cx, cy)
+    s.boxes("tech_front_glazing", 7.25, .12, 2.16, front_glass, rot, M["glass"], cx, cy)
+    s.boxes("tech_front_mullion", .09, .14, 2.16, front_mullion, rot, M["frame"], cx, cy)
+    s.boxes("tech_front_fin", .30, .38, h - 3.35, front_fins, rot, M["fin"], cx, cy)
 
 
 def tech_building(s, b):
@@ -42,17 +54,18 @@ def tech_building(s, b):
         x, y = local(cx, cy, rot, side * (w / 2 - 7), 4)
         wing(s, f"tech_{label.lower()}", x, y, 14, 48, h, rot, solar=True, fins=True)
         _photo_facade(s, x, y, rot, h)
-        lx, ly = local(cx, cy, rot, side * (w / 2 - 7), -20.18)
-        s.panel(f"tech_label_{label}", lx, ly, 4.6, 2.35, 16.7, rot,
+        lx, ly = local(cx, cy, rot, side * (w / 2 - .9), -20.45)
+        s.panel(f"tech_label_{label}", lx, ly, 1.8, 2.6, h - 3.6, rot,
                 f"refs/generated/tech_{label.lower()}.png")
-        # Strong white horizontal facade bands visible beneath the giant canopy.
-        for z in (6.8, 10.4, 14.0, 17.6):
+        # Five-storey front elevations: strong pale bands below the open canopy.
+        for z in (h / 5 - .15, 2 * h / 5 - .15, 3 * h / 5 - .15,
+                  4 * h / 5 - .15, h - .15):
             px, py = local(cx, cy, rot, side * (w / 2 - 7), -20.28)
             s.box("tech_front_band", px, py, 14.3, .30, z, .30, rot, M["frame"])
     # Low glass atrium links the wings at the entrance, leaving the court open above.
     ax, ay = local(cx, cy, rot, 0, -24)
     s.box("atrium_floor", ax, ay, 30, 10, 0, 1.5, rot, M["base"])
-    s.box("atrium_roof", ax, ay, 30.5, 10.5, 11.5, .40, rot, M["frame"])
+    s.box("atrium_roof", ax, ay, 30.5, 10.5, 11.5, .40, rot, M["metal"])
     front_x, front_y = local(cx, cy, rot, 0, -29.08)
     s.box("atrium_front_glass", front_x, front_y, 30, .18, 1.5, 10, rot, M["glass_light"])
     for x in range(-15, 16, 3):
@@ -90,33 +103,44 @@ def tech_building(s, b):
             pts.append((x, y, .9 + i * .23))
         s.tube("tech_stair_handrail", pts, .055, M["metal"])
     s.spheres("tech_planter_flowers", .22, flowers, FLOWER, subdiv=1)
-    # Open courtyard and the high glazed bridge between the wings.
+    # Open courtyard and the open steel-railed bridge between the wings.
     s.box("tech_court", *local(cx, cy, rot, 0, 5), 28, 34, .02, .12, rot, M["concrete"])
     for side in (-1, 1):
         s.box("tech_court_garden", *local(cx, cy, rot, side * 10.5, 6), 5, 23, .14, .35, rot, M["hedge"])
-    bx, by = local(cx, cy, rot, 0, 19)
-    s.box("tech_skybridge", bx, by, 29.5, 4.0, 14.2, 2.5, rot, M["glass"])
-    s.box("tech_bridge_floor", bx, by, 30, 4.2, 14.0, .28, rot, M["frame"])
-    s.box("tech_bridge_roof", bx, by, 30, 4.2, 16.7, .25, rot, M["frame"])
-    for x in range(-14, 15, 3):
-        px, py = local(cx, cy, rot, x, 16.9)
-        s.box("bridge_mullion", px, py, .10, .14, 14.3, 2.3, rot, M["metal"])
+    # The user's close photograph shows railings and grating, not a glass box.
+    bx, by = local(cx, cy, rot, 0, 2)
+    s.box("tech_bridge_grating", bx, by, 30, 3.3, 14.0, .32, rot, M["dark"])
+    for y in (.35, 3.65):
+        px, py = local(cx, cy, rot, 0, y)
+        s.box("tech_bridge_fascia", px, py, 30, .18, 14.0, .42, rot, M["dark"])
+        s.box("tech_bridge_top_rail", px, py, 30, .10, 15.35, .10, rot, M["metal"])
+        s.box("tech_bridge_mid_rail", px, py, 30, .08, 14.72, .08, rot, M["metal"])
+        for x in range(-15, 16):
+            px, py = local(cx, cy, rot, x, y)
+            s.box("bridge_baluster", px, py, .055, .08, 14.18, 1.22, rot, M["metal"])
+    for x in range(-14, 15, 2):
+        px, py = local(cx, cy, rot, x, 2)
+        s.box("bridge_floor_joist", px, py, .12, 3.5, 13.82, .20, rot, M["metal"])
     # Giant dark-brown flat grille roof: rim, primary slats and lighter cross ties.
     cw, cd = w + 12, d + 10
     for dx, dy, ww, dd in [(0, cd / 2 - 1.5, cw, 3), (0, -cd / 2 + 1.5, cw, 3),
                            (cw / 2 - 1.5, 0, 3, cd), (-cw / 2 + 1.5, 0, 3, cd)]:
         px, py = local(cx, cy, rot, dx, dy)
         s.box("tech_canopy_rim", px, py, ww, dd, h + 2.6, 1.05, rot, CANOPY)
-    # Opaque roof deck with a dense dark grille below; no bright see-through grid.
-    s.box("tech_canopy_deck", cx, cy, cw - 2.8, cd - 2.8, h + 3.82, .18, rot, CANOPY)
-    for i in range(37):
-        x = -cw / 2 + 2.2 + i * (cw - 4.4) / 36
+    # Two genuinely open grille layers: the new close photographs show sky through them.
+    # No opaque deck is used; the dark appearance comes from the dense overlapping slats.
+    for i in range(73):
+        x = -cw / 2 + 2.2 + i * (cw - 4.4) / 72
         px, py = local(cx, cy, rot, x, 0)
-        s.box("tech_canopy_primary", px, py, .30, cd - 4, h + 3.50, .34, rot, CANOPY)
-    for i in range(21):
-        y = -cd / 2 + 3 + i * (cd - 6) / 20
+        s.box("tech_canopy_primary", px, py, .22, cd - 4, h + 3.50, .42, rot, CANOPY)
+    for i in range(31):
+        y = -cd / 2 + 3 + i * (cd - 6) / 30
         px, py = local(cx, cy, rot, 0, y)
-        s.box("tech_canopy_cross_tie", px, py, cw - 4, .16, h + 3.32, .20, rot, CANOPY)
+        s.box("tech_canopy_cross_tie", px, py, cw - 4, .14, h + 3.18, .20, rot, CANOPY)
+    for i in range(25):
+        y = -cd / 2 + 3 + i * (cd - 6) / 24
+        px, py = local(cx, cy, rot, 0, y)
+        s.box("tech_canopy_upper_tie", px, py, cw - 4, .12, h + 3.96, .14, rot, CANOPY)
     for x in (-w / 2 + 3, w / 2 - 3):
         for y in (-d / 2 + 3, d / 2 - 3):
             px, py = local(cx, cy, rot, x, y)

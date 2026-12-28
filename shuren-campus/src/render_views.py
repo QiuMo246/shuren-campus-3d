@@ -22,9 +22,15 @@ def cam_local(b, camera, look, fov):
 
 views = {
     "gate": cam_local(tech, (-32, -150, 21), (5, -62, 9), 50),
+    "gate_detail": cam_local(tech, (24, -138, 15), (17, -88, 10), 48),
     "tech": cam_local(tech, (-20, -105, 22), (0, -4, 12), 48),
+    "tech_front": cam_local(tech, (0, -80, 13), (0, -2, 11), 55),
+    "tech_bridge": cam_local(tech, (0, -65, 17), (0, 5, 14.5), 45),
+    "taiwan_school": cam_local(B["NW_COURT"], (-82, -92, 24), (0, -10, 9), 48),
+    "taiwan_sign": cam_local(B["NW_COURT"], (-65, -58, 14), (-35, -26.7, 12), 38),
     "garden": "camera((-34,-12,14),(-4,15,2.4),fov=46)",
     "teaching": cam_local(B["EAST_U"], (-65, -92, 34), (0, -5, 9), 48),
+    "teaching_identity": cam_local(B["EAST_U"], (-68, -72, 20), (-38, -40, 15.8), 38),
     "teaching_court": cam_local(B["EAST_U"], (25, 14, 12), (-20, 14, 8), 58),
     "dining": "camera((44,-18,10),(45,16,5),fov=45)",
     "sports_hall": cam_local(B["SW_BUILDING"], (-32, -64, 18), (0, -15, 7), 50),

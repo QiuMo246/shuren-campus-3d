@@ -25,6 +25,7 @@ from templates.building_templates import complex_building, dining_entry, north_s
 from buildings.tech import tech_building, fountain_axis
 from buildings.garden import pond_and_pavilion
 from buildings.south_gate import south_gate
+from buildings.field_photo_details import taiwan_school_details, teaching_photo_details
 from buildings.sports import track_and_field, racket_courts, stands_and_rostrum
 
 lay = json.loads((ROOT / "campus_layout.json").read_text(encoding="utf-8"))
@@ -71,19 +72,17 @@ def buildings():
     ax, ay = local(*b["xy"], b["rotation_deg"], 0, b["size_wh"][1] / 2 + 7)
     wing(s, "nw_annex", ax, ay, b["size_wh"][0] * .92, 14, b["height"] * .8,
          b["rotation_deg"], solar=False, fins=False)
+    taiwan_school_details(s, b)
     complex_building(s, B["NORTH_U"], double=True, connector="e")
     dining_entry(s, B["NORTH_U"])
     complex_building(s, B["EAST_U"], double=True, connector="w", arcade=True)
+    teaching_photo_details(s, B["EAST_U"])
     north_small(s, B["NORTH_SMALL"])
     sports_hall(s, B["SW_BUILDING"])
     tech_building(s, B["CENTRE_COURT"])
     fountain_axis(s, B["CENTRE_COURT"])
-    # Teaching-B roof letter and one subtly lit third-floor classroom window.
+    # Keep the user's subtly lit third-floor classroom window on the middle wing.
     b = B["EAST_U"]
-    px, py = local(*b["xy"], b["rotation_deg"], -b["size_wh"][0] / 2 + 8,
-                   -b["size_wh"][1] / 2 - .18)
-    s.panel("teaching_b_label", px, py, 3.6, 2.2, 15.1, b["rotation_deg"],
-            "refs/generated/building_b.png")
     px, py = local(*b["xy"], b["rotation_deg"], 0, -5.83)
     s.box("qiumo_classroom_window", px, py, 2.85, .07, 8.02, 1.66, b["rotation_deg"],
           'mat(color="#d7b56b", emissive="#ffc96a", emission=0.28, roughness=.3)')
@@ -152,6 +151,16 @@ def perimeter_and_landscape(gate_xy):
         if -205 <= p[0] <= 205 and -185 <= p[1] <= 165 and not on_sports_slab:
             filtered.append(p)
     tree_points = filtered
+    # Track-side deciduous trees have the white-painted lower trunks seen on site.
+    track = B["TRACK"]
+    a = math.radians(-track["rotation_deg"])
+    painted_trunks = []
+    for x, y, z in tree_points:
+        dx, dy = x - track["xy"][0], y - track["xy"][1]
+        lx = dx * math.cos(a) - dy * math.sin(a)
+        ly = dx * math.sin(a) + dy * math.cos(a)
+        if abs(lx) < 82 and abs(ly) < 54:
+            painted_trunks.append((x, y, z))
     rng = random.Random(246)
     crowns1, crowns2, trunks = [], [], []
     for x, y, _ in tree_points:
@@ -160,6 +169,7 @@ def perimeter_and_landscape(gate_xy):
         crowns1.append((x, y, 3.7 * scale))
         crowns2.append((x + .65 * scale, y - .25 * scale, 4.65 * scale))
     s.cyls("tree_trunks", .17, 2.6, trunks, M["trunk"])
+    s.cyls("painted_tree_trunks", .175, 1.05, painted_trunks, M["white"])
     s.spheres("tree_crowns", 2.25, crowns1, M["leaves"], subdiv=1)
     s.spheres("tree_crown_tips", 1.65, crowns2, M["leaves2"], subdiv=1)
     # Human-scale plaza lamps and benches.

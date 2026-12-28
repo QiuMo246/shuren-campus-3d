@@ -86,9 +86,26 @@ def track_and_field(s, b):
                    (*local(cx, cy, rot, x + side * 2, y), .64), .04, M["metal"])
         s.beam("goal_crossbar", (*local(cx, cy, rot, x, -3.66), 3.08),
                (*local(cx, cy, rot, x, 3.66), 3.08), .065, M["white"])
-        for y in range(-3, 4):
-            s.beam("goal_net", (*local(cx, cy, rot, x, y), .68),
-                   (*local(cx, cy, rot, x + side * 1.8, y), .68), .018, M["metal"])
+        # Full white net grid on the sloping back and floor, as in the field photos.
+        for i in range(13):
+            y = -3.60 + i * .60
+            s.beam("goal_net_vertical", (*local(cx, cy, rot, x, y), 3.04),
+                   (*local(cx, cy, rot, x + side * 2, y), .68), .014, M["white"])
+            s.beam("goal_net_floor", (*local(cx, cy, rot, x, y), .68),
+                   (*local(cx, cy, rot, x + side * 2, y), .68), .014, M["white"])
+        for j in range(1, 8):
+            t = j / 8
+            xx = x + side * 2 * t
+            z = 3.08 + (.64 - 3.08) * t
+            s.beam("goal_net_horizontal", (*local(cx, cy, rot, xx, -3.66), z),
+                   (*local(cx, cy, rot, xx, 3.66), z), .014, M["white"])
+        for y in (-3.66, 3.66):
+            for j in range(1, 6):
+                z = .64 + j * .40
+                t = (3.08 - z) / (3.08 - .64)
+                xx = x + side * 2 * t
+                s.beam("goal_side_net", (*local(cx, cy, rot, x, y), z),
+                       (*local(cx, cy, rot, xx, y), z), .012, M["white"])
     # Long-jump runway and sand pit at the southern straight, clear of the pitch.
     line_box(s, "long_jump_runway", cx, cy, rot, -8, -33, 30, 1.15, .56, M["concrete"])
     line_box(s, "long_jump_pit", cx, cy, rot, -25, -33, 8, 3.0, .57, SAND)

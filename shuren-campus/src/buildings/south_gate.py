@@ -17,14 +17,18 @@ def south_gate(s, tech):
     rot = 30.0
     gx, gy = local(tech["xy"][0], tech["xy"][1], rot, 0, -90)
     # Low stone sign wall is to the RIGHT of the tower, with no intersection.
-    sx, sy = local(gx, gy, rot, 25, 0)
-    s.box("school_sign_wall", sx, sy, 26, 1.1, 0, 3.4, rot, M["stone"])
-    s.box("school_sign_cap", sx, sy, 26.4, 1.35, 3.4, .22, rot, M["frame"])
-    tx, ty = local(gx, gy, rot, 25, -.60)
-    s.panel("school_sign_lettering", tx, ty, 25.2, 2.65, .38, rot,
+    sx, sy = local(gx, gy, rot, 27, 0)
+    s.box("school_sign_wall", sx, sy, 22, 1.1, 0, 3.4, rot, M["stone"])
+    s.box("school_sign_cap", sx, sy, 22.4, 1.35, 3.4, .22, rot, M["frame"])
+    tx, ty = local(gx, gy, rot, 27, -.60)
+    s.panel("school_sign_lettering", tx, ty, 21.2, 2.65, .38, rot,
             "refs/generated/school_sign.png")
-    s.box("sign_planter", *local(gx, gy, rot, 25, -1.45), 28, 1.7, 0, .42, rot, M["stone"])
-    s.box("sign_hedge", *local(gx, gy, rot, 25, -1.45), 27.4, 1.25, .42, .48, rot, M["hedge"])
+    s.box("sign_planter", *local(gx, gy, rot, 27, -1.45), 24, 1.7, 0, .42, rot, M["stone"])
+    s.box("sign_hedge", *local(gx, gy, rot, 27, -1.45), 23.4, 1.25, .42, .48, rot, M["hedge"])
+    # Large unlit electronic screen between the tower and the school-name wall.
+    s.box("gate_led_screen", *local(gx, gy, rot, 14.4, -.90), 5.2, .34, 1.0, 4.2, rot, M["dark"])
+    for x in (12.5, 16.3):
+        s.box("gate_led_support", *local(gx, gy, rot, x, -.72), .18, .25, 0, 1.15, rot, M["metal"])
     # Marked short-stay bays in front of the sign wall, visible in gate photographs.
     for x in range(14, 39, 4):
         s.box("gate_parking_stripe", *local(gx, gy, rot, x, -6.2), .12, 8.8,
@@ -34,8 +38,11 @@ def south_gate(s, tech):
     s.box("gate_stone_tower", px, py, 5.5, 5.5, 0, 25.5, rot, M["wall_light"])
     s.box("gate_tower_base", px, py, 6.1, 6.1, 0, .45, rot, M["stone"])
     s.box("gate_tower_cap", px, py, 5.9, 5.9, 25.5, .38, rot, M["frame"])
-    gx1, gy1 = local(gx, gy, rot, 7.9, -2.80)
-    s.box("gate_tower_glass", gx1, gy1, 1.75, .12, 5.0, 19.8, rot, M["glass_light"])
+    # Upper shaft is finely perforated stone on both visible faces, never glazing.
+    s.panel("gate_tower_relief_front", *local(gx, gy, rot, 9, -2.80),
+            5.34, 18.2, 7.0, rot, "refs/generated/gate_tower_relief.png")
+    s.panel("gate_tower_relief_side", *local(gx, gy, rot, 11.80, 0),
+            5.34, 18.2, 7.0, rot + 90, "refs/generated/gate_tower_relief.png")
     for z in [2.4 * i for i in range(1, 11)]:
         px, py = local(gx, gy, rot, 9, -2.82)
         s.box("tower_panel_joint", px, py, 5.45, .055, z, .035, rot, M["concrete"])
@@ -92,4 +99,37 @@ def south_gate(s, tech):
         for z in (.35, 1.2, 2.15):
             px, py = local(gx, gy, rot, x0 + length / 2, .3)
             s.box("gate_fence_rail", px, py, length, .08, z, .08, rot, M["metal"])
+    # Stainless retractable bollards and mobile yellow/black road barriers.
+    for i in range(12):
+        x = -6.0 + i * 1.55
+        s.cyl("gate_bollard", *local(gx, gy, rot, x, -4.7), .12, .88, .05, M["metal"])
+    for center in (-1.5, 21.5):
+        y = -9.0
+        for i in range(7):
+            x = center - 4.2 + i * 1.4
+            s.beam("road_barricade_leg", _p(gx, gy, rot, x, y - .68, .12),
+                   _p(gx, gy, rot, x, y, 1.35), .055, M["yellow"])
+            s.beam("road_barricade_leg", _p(gx, gy, rot, x, y + .68, .12),
+                   _p(gx, gy, rot, x, y, 1.35), .055, M["yellow"])
+            if i < 6:
+                nx = x + 1.4
+                brace_mat = M["dark"] if i % 2 else M["yellow"]
+                s.beam("road_barricade_x", _p(gx, gy, rot, x, y - .50, .32),
+                       _p(gx, gy, rot, nx, y - .50, 1.15), .045, brace_mat)
+                s.beam("road_barricade_x", _p(gx, gy, rot, x, y - .50, 1.15),
+                       _p(gx, gy, rot, nx, y - .50, .32), .045, brace_mat)
+            s.spheres("barricade_wheel", .10, [_p(gx, gy, rot, x, y - .68, .10),
+                                               _p(gx, gy, rot, x, y + .68, .10)], M["dark"])
+        for i in range(6):
+            x = center - 4.2 + i * 1.4
+            s.beam("barricade_top", _p(gx, gy, rot, x, y, 1.35),
+                   _p(gx, gy, rot, x + 1.4, y, 1.35), .075,
+                   M["dark"] if i % 2 else M["yellow"])
+    # White municipal median guardrail in the road, visible in all frontage photos.
+    rail_points = [(x, -12.7, .20) for x in [i * .48 - 36 for i in range(188)]]
+    s.boxes("road_guard_vertical", .055, .075, .90, rail_points, rot, M["white"], gx, gy)
+    for x in range(-36, 55, 6):
+        s.box("road_guard_base", *local(gx, gy, rot, x, -12.7), .35, .30, 0, .18, rot, M["base"])
+    for z in (.20, 1.10):
+        s.box("road_guard_rail", *local(gx, gy, rot, 9, -12.7), 90, .09, z, .09, rot, M["white"])
     return gx, gy
