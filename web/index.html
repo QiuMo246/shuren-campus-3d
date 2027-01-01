@@ -25,8 +25,29 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 const app=document.getElementById('app'),msg=document.getElementById('msg');
-const scene=new THREE.Scene();scene.background=new THREE.Color(0xdfe8ee);
+const scene=new THREE.Scene();scene.background=createSkyTexture();
 scene.fog=new THREE.Fog(0xdfe8ee,700,1600);
+function createSkyTexture(){
+ const c=document.createElement('canvas');c.width=1024;c.height=512;
+ const g=c.getContext('2d'),sky=g.createLinearGradient(0,0,0,512);
+ sky.addColorStop(0,'#83b9dd');sky.addColorStop(0.55,'#c9e0eb');sky.addColorStop(1,'#edf1e9');
+ g.fillStyle=sky;g.fillRect(0,0,1024,512);
+ let seed=7419;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+ for(let i=0;i<7;i++){
+  const x=70+rnd()*884,y=65+rnd()*185,s=22+rnd()*32;
+  g.save();g.translate(x,y);g.scale(1.8,0.62);
+  for(let j=0;j<6;j++){
+   const px=(j-2.5)*s*0.55+(rnd()-0.5)*s*0.35,py=(rnd()-0.5)*s*0.45,r=s*(0.55+rnd()*0.5);
+   const cloud=g.createRadialGradient(px,py,0,px,py,r);
+   cloud.addColorStop(0,'rgba(255,255,255,0.48)');cloud.addColorStop(0.55,'rgba(255,255,255,0.25)');cloud.addColorStop(1,'rgba(255,255,255,0)');
+   g.fillStyle=cloud;g.beginPath();g.arc(px,py,r,0,Math.PI*2);g.fill();
+  }
+  g.restore();
+ }
+ const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+ tex.generateMipmaps=false;tex.minFilter=THREE.LinearFilter;tex.magFilter=THREE.LinearFilter;
+ return tex;
+}
 const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.5,4000);
 const coarsePointer=matchMedia('(pointer:coarse)').matches;
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -54,6 +75,125 @@ const labels=[['科技楼',15,-5,32],['教学楼B',105,15,26],['宿舍楼/餐厅
 const labelEls=labels.map(([t])=>{const d=document.createElement('div');d.className='label';d.textContent=t;app.appendChild(d);return d});
 let labelsOn=true;
 document.getElementById('btn').onclick=e=>{labelsOn=!labelsOn;e.target.textContent='建筑标签：'+(labelsOn?'开':'关')};
+// 共享 256px 程序贴图；近白色颜色图只增加细节，不改变模型原有色相。
+const SURFACE_SIZE=256,surfaceSets={};
+function latticeHash(x,y,seed){
+ let h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(seed,1442695041);
+ h=Math.imul(h^(h>>>13),1274126177);
+ return ((h^(h>>>16))>>>0)/4294967295;
+}
+function periodicNoise(x,y,cells,seed){
+ const sx=x/SURFACE_SIZE*cells,sy=y/SURFACE_SIZE*cells;
+ const x0=Math.floor(sx),y0=Math.floor(sy),x1=(x0+1)%cells,y1=(y0+1)%cells;
+ let u=sx-x0,v=sy-y0;u=u*u*(3-2*u);v=v*v*(3-2*v);
+ const a=latticeHash(x0,y0,seed),b=latticeHash(x1,y0,seed),c=latticeHash(x0,y1,seed),d=latticeHash(x1,y1,seed);
+ return (a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v;
+}
+function surfaceTexture(canvas,color=false){
+ const t=new THREE.CanvasTexture(canvas);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1,1);
+ t.anisotropy=Math.min(2,renderer.capabilities.getMaxAnisotropy());
+ if(color)t.colorSpace=THREE.SRGBColorSpace;
+ return t;
+}
+function buildSurfaceSet(kind){
+ const n=SURFACE_SIZE,count=n*n,height=new Float32Array(count),seed={wall:17,grass:29,asphalt:43,concrete:61,foliage:79}[kind];
+ const colorCanvas=document.createElement('canvas');colorCanvas.width=colorCanvas.height=n;
+ const cg=colorCanvas.getContext('2d'),colorData=cg.createImageData(n,n);
+ const roughCanvas=kind==='foliage'?null:document.createElement('canvas');
+ if(roughCanvas)roughCanvas.width=roughCanvas.height=n;
+ const rg=roughCanvas?roughCanvas.getContext('2d'):null,roughData=rg?rg.createImageData(n,n):null;
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const i=y*n+x,p=i*4;let h,shade,rough=0.9,alpha=255;
+  if(kind==='wall'){
+   const broad=periodicNoise(x,y,6,seed),grain=periodicNoise(x,y,42,seed+1),fine=periodicNoise(x,y,96,seed+2);
+   h=broad*0.22+grain*0.48+fine*0.30;
+   const stain=Math.max(0,periodicNoise(x,y,5,seed+8)-0.60);
+   shade=0.93+(h-0.5)*0.13-stain*0.10;rough=0.86+(grain-0.5)*0.16+stain*0.07;
+  }else if(kind==='grass'){
+   h=periodicNoise(x,y,12,seed)*0.35+periodicNoise(x,y,48,seed+1)*0.35+periodicNoise(x,y,96,seed+2)*0.30;
+   shade=0.84+(h-0.5)*0.28;rough=0.93+(h-0.5)*0.10;
+  }else if(kind==='asphalt'){
+   h=periodicNoise(x,y,24,seed)*0.25+periodicNoise(x,y,64,seed+1)*0.35+periodicNoise(x,y,128,seed+2)*0.40;
+   shade=0.85+(h-0.5)*0.23;rough=0.88+(h-0.5)*0.18;
+  }else if(kind==='concrete'){
+   h=periodicNoise(x,y,8,seed)*0.25+periodicNoise(x,y,40,seed+1)*0.45+periodicNoise(x,y,96,seed+2)*0.30;
+   shade=0.89+(h-0.5)*0.15;rough=0.90+(h-0.5)*0.14;
+  }else{
+   h=periodicNoise(x,y,7,seed)*0.60+periodicNoise(x,y,21,seed+1)*0.28+periodicNoise(x,y,56,seed+2)*0.12;
+   shade=0.74+h*0.26;alpha=h<0.35?0:255;
+  }
+  height[i]=h;const v=Math.round(Math.max(0.68,Math.min(1,shade))*255);
+  colorData.data[p]=colorData.data[p+1]=colorData.data[p+2]=v;colorData.data[p+3]=alpha;
+  if(roughData){const rv=Math.round(Math.max(0.65,Math.min(1,rough))*255);roughData.data[p]=roughData.data[p+1]=roughData.data[p+2]=rv;roughData.data[p+3]=255}
+ }
+ cg.putImageData(colorData,0,0);if(rg)rg.putImageData(roughData,0,0);
+ const normalCanvas=document.createElement('canvas');normalCanvas.width=normalCanvas.height=n;
+ const ng=normalCanvas.getContext('2d'),normalData=ng.createImageData(n,n),strength={wall:2.2,grass:2.8,asphalt:2.4,concrete:2.0,foliage:3.0}[kind];
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const left=height[y*n+(x+n-1)%n],right=height[y*n+(x+1)%n],up=height[((y+n-1)%n)*n+x],down=height[((y+1)%n)*n+x];
+  let nx=-(right-left)*strength,ny=-(down-up)*strength,nz=1;const inv=1/Math.hypot(nx,ny,nz);nx*=inv;ny*=inv;nz*=inv;
+  const p=(y*n+x)*4;normalData.data[p]=(nx*0.5+0.5)*255;normalData.data[p+1]=(ny*0.5+0.5)*255;normalData.data[p+2]=(nz*0.5+0.5)*255;normalData.data[p+3]=255;
+ }
+ ng.putImageData(normalData,0,0);
+ return {map:surfaceTexture(colorCanvas,true),normalMap:surfaceTexture(normalCanvas),roughnessMap:roughCanvas?surfaceTexture(roughCanvas):null};
+}
+function getSurfaceSet(kind){return surfaceSets[kind]||(surfaceSets[kind]=buildSurfaceSet(kind))}
+function classifySurface(mesh,m){
+ const name=(mesh.name+' '+m.name).toLowerCase();
+ if(/solar|photovoltaic|pv[_-]/.test(name))return 'solar';
+ if(m.name==='glass'||(/glass|glazing|skylight/.test(name)&&!/rafter|mullion|frame|edge/.test(name)))return 'glass';
+ if(/crown|foliage|leaves|hedge/.test(name))return 'foliage';
+ if(!m.color)return null;
+ const hex=m.color.getHex(),r=((hex>>16)&255)/255,g=((hex>>8)&255)/255,b=(hex&255)/255;
+ const luma=r*0.2126+g*0.7152+b*0.0722,spread=Math.max(r,g,b)-Math.min(r,g,b);
+ const green=g>r*1.10&&g>b*1.08,deepBlue=b>r*1.16&&b>g*1.04&&luma<0.55;
+ if(deepBlue&&(m.roughness<0.35||m.metalness>0.12))return 'glass';
+ if(/road|parking|asphalt/.test(name)&&luma<0.55)return 'asphalt';
+ if(/ground|lawn|grass|mowing|infield|garden/.test(name)||green)return 'grass';
+ if(/curb|stone|path|concrete|base|rock|roof|fascia/.test(name)&&luma>0.30)return 'concrete';
+ const warm=r>0.65&&g>0.62&&b>0.54&&r>=b*0.98&&g>=b*0.96;
+ if(warm&&spread<0.25)return 'wall';
+ if(spread<0.075&&luma>0.18)return luma<0.38?'asphalt':'concrete';
+ return null;
+}
+function applyProceduralUV(mesh,scale){
+ let geometry=mesh.geometry;
+ if(geometry.userData.campusUVScale===scale)return;
+ if(geometry.userData.campusUVScale!==undefined){geometry=geometry.clone();mesh.geometry=geometry}
+ if(!geometry.attributes.normal)geometry.computeVertexNormals();
+ const pos=geometry.attributes.position,normal=geometry.attributes.normal,uv=new Float32Array(pos.count*2);
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),ax=Math.abs(normal.getX(i)),ay=Math.abs(normal.getY(i)),az=Math.abs(normal.getZ(i));
+  if(ay>=ax&&ay>=az){uv[i*2]=x/scale;uv[i*2+1]=z/scale}
+  else if(ax>=az){uv[i*2]=z/scale;uv[i*2+1]=y/scale}
+  else{uv[i*2]=x/scale;uv[i*2+1]=y/scale}
+ }
+ geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));geometry.userData.campusUVScale=scale;
+}
+const enhancedMaterialCache=new Map();
+function enhanceMeshMaterial(mesh,source){
+ if(!source||!source.isMeshStandardMaterial)return source;
+ const kind=classifySurface(mesh,source),cacheKey=source.uuid+':'+kind;
+ const uvScale={wall:7,grass:14,asphalt:10,concrete:9,foliage:3.5}[kind];
+ if(uvScale)applyProceduralUV(mesh,uvScale);
+ if(enhancedMaterialCache.has(cacheKey))return enhancedMaterialCache.get(cacheKey);
+ // 不污染共享原材质；同类别仍复用同一个克隆，贴图始终全局共享。
+ const m=source.clone();enhancedMaterialCache.set(cacheKey,m);
+ m.envMapIntensity=0.45;
+ if(kind==='glass'||kind==='solar'){
+  m.roughness=Math.min(m.roughness,kind==='solar'?0.10:0.16);
+  m.metalness=Math.max(m.metalness,kind==='solar'?0.38:0.12);
+  m.envMapIntensity=kind==='solar'?1.05:0.90;m.needsUpdate=true;return m;
+ }
+ if(!kind)return m;
+ const maps=getSurfaceSet(kind),normalStrength={wall:0.24,grass:0.22,asphalt:0.20,concrete:0.18,foliage:0.30}[kind];
+ m.map=maps.map;m.normalMap=maps.normalMap;m.normalScale.set(normalStrength,normalStrength);
+ if(maps.roughnessMap){m.roughnessMap=maps.roughnessMap;m.roughness={wall:0.88,grass:0.94,asphalt:0.90,concrete:0.92}[kind]}
+ if(kind==='foliage'){
+  m.alphaTest=0.5;m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide;m.roughness=0.90;m.envMapIntensity=0.30;
+ }
+ m.needsUpdate=true;return m;
+}
 const sources=['./campus.glb',
  'https://gcore.jsdelivr.net/gh/QiuMo246/shuren-campus-3d@main/shuren-campus/build/campus_refined.glb',
  'https://fastly.jsdelivr.net/gh/QiuMo246/shuren-campus-3d@main/shuren-campus/build/campus_refined.glb',
@@ -68,7 +208,8 @@ async function load(i=0){
   model.traverse(o=>{if(o.isMesh){
    o.castShadow=true;o.receiveShadow=true;
    const materials=Array.isArray(o.material)?o.material:[o.material];
-   materials.forEach(m=>{if(m&&m.isMeshStandardMaterial)m.envMapIntensity=0.45});
+   const enhanced=materials.map(m=>enhanceMeshMaterial(o,m));
+   o.material=Array.isArray(o.material)?enhanced:enhanced[0];
   }});
   scene.add(model);renderer.shadowMap.needsUpdate=true;
   const box=new THREE.Box3().setFromObject(model),c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3());
